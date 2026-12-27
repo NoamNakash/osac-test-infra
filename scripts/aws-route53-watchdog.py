@@ -22,7 +22,12 @@ BATCH = 300
 
 
 def call(*command: str) -> str:
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode:
+        # The arguments and AWS's message can hold record names, and the log is public.
+        reason = re.search(r"\((\w+)\)|HTTP \d+", result.stderr)
+        raise SystemExit(f"{' '.join(command[:3])} failed: {reason[0] if reason else f'exit code {result.returncode}'}")
+    return result.stdout
 
 
 def lab_run_id(name: str, zone: str) -> int | None:

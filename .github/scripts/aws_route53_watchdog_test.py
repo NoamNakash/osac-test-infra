@@ -74,6 +74,13 @@ class WatchdogTest(unittest.TestCase):
             self.run_main()
             self.run_main("--apply")
         self.assertNotIn(ZONE, log.getvalue())
+        self.assertNotIn("ci-100", log.getvalue())
+
+    def test_a_failed_command_names_no_record(self) -> None:
+        script = f"echo 'An error occurred (InvalidChangeBatch): api.ci-100.{ZONE} not found' >&2; exit 254"
+        with self.assertRaises(SystemExit) as failure:
+            watchdog.call("sh", "-e", "-u", "-c", script)
+        self.assertEqual(str(failure.exception), "sh -e -u failed: (InvalidChangeBatch)")
 
     def test_apply_deletes_in_batches(self) -> None:
         with mock.patch.object(watchdog, "BATCH", 2):
