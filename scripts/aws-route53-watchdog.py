@@ -89,9 +89,8 @@ def main() -> None:
     for name, count in shapes.most_common():
         if count >= 10:  # the log is public, so no single names
             print(f"  {count} x {name}")
-    print("some of the records to delete:")
-    for record in old[:5] + old[-5:]:
-        print(f"  {record['Name']}")
+    if labs:
+        print(f"the labs' runs: {min(labs)} to {max(labs)}")
     if not args.apply:
         print("dry run: nothing was deleted")
         return

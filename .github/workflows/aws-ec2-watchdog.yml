@@ -66,6 +66,7 @@ jobs:
         id: gh-app-token
         uses: ./.github/actions/fetch-ec2-runner-github-app-token
         with:
+          repositories: osac-test-infra,osac  # the same as RUN_REPOSITORIES
           role-id: ${{ steps.setup.outputs.role-id }}
           secret-id: ${{ steps.setup.outputs.secret-id }}
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import unittest
@@ -65,6 +67,13 @@ class WatchdogTest(unittest.TestCase):
 
     def test_a_dry_run_changes_nothing(self) -> None:
         self.assertEqual(self.run_main(), [])
+
+    def test_the_public_log_has_no_record_names(self) -> None:
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            self.run_main()
+            self.run_main("--apply")
+        self.assertNotIn(ZONE, log.getvalue())
 
     def test_apply_deletes_in_batches(self) -> None:
         with mock.patch.object(watchdog, "BATCH", 2):
