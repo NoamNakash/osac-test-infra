@@ -15,6 +15,12 @@ inputs:
     required: true
   secret-id:
     required: true
+  repositories:
+    description: >-
+      Comma-separated repo names the token is for. Empty means the calling
+      repository only.
+    required: false
+    default: ""
 
 outputs:
   GH_TOKEN:
@@ -43,7 +49,7 @@ runs:
         app-id: ${{ steps.vault.outputs.APP_ID }}
         private-key: ${{ steps.vault.outputs.PRIVATE_KEY }}
         account-login: osac-project
-        repositories: ${{ github.event.repository.name }}
+        repositories: ${{ inputs.repositories || github.event.repository.name }}
         # Minimal scope for JIT runner registration -- unchanged from
         # before this action was refactored to share mint-github-app-token.
         permissions: '{"administration":"write"}'

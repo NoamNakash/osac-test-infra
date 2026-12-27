@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# reap-orphans.sh -- Find and terminate ephemeral EC2 instances that are no
+# aws-ec2-watchdog.sh -- Find and terminate ephemeral EC2 instances that are no
 # longer legitimately in flight, independent of whether the workflow run
 # that created them is still capable of tearing them down itself.
 #
@@ -53,6 +53,9 @@
 #                      input once more real run data exists.
 #   DRY_RUN            "true" to log what would happen without terminating
 #                      instances or deregistering runners (default "false")
+#   RUN_REPOSITORIES   space-separated owner/repo list whose runs start
+#                      instances (default GITHUB_REPOSITORY). The osac repo
+#                      calls the same workflows, so its runs do too.
 #   AWS_REGION         defaults to the AWS CLI's configured region
 
 set -euo pipefail
@@ -68,6 +71,7 @@ YELLOW="\e[33m"
 
 MAX_INSTANCE_AGE_MINUTES="${MAX_INSTANCE_AGE_MINUTES:-720}"
 DRY_RUN="${DRY_RUN:-false}"
+RUN_REPOSITORIES="${RUN_REPOSITORIES:-$GITHUB_REPOSITORY}"
 
 DESCRIBE_OUTPUT=$(mktemp)
 trap 'rm -f "$DESCRIBE_OUTPUT"' EXIT
@@ -97,7 +101,11 @@ while IFS=$'\t' read -r INSTANCE_ID LAUNCH_TIME RUN_ID_TAG; do
         # The tag is <run id>-<attempt>, or <run id>-<run key>-<attempt> when two suites share a run (see the run-key
         # input of ec2-runner-provision.yml): the run id is the leading number.
         PLAIN_RUN_ID="${RUN_ID_TAG%%[!0-9]*}"
-        RUN_STATUS=$(gh run view "$PLAIN_RUN_ID" --json status -q '.status' 2>/dev/null || echo "unknown")
+        # Run ids are unique in all of GitHub, so at most one repository knows this one.
+        for repo in $RUN_REPOSITORIES; do
+            RUN_STATUS=$(gh run view "$PLAIN_RUN_ID" -R "$repo" --json status -q '.status' 2>/dev/null || echo "unknown")
+            [ "$RUN_STATUS" = "unknown" ] || break
+        done
     fi
 
     ORPHAN_REASON=""
@@ -128,16 +136,20 @@ while IFS=$'\t' read -r INSTANCE_ID LAUNCH_TIME RUN_ID_TAG; do
 
             if [ "$RUN_ID_TAG" != "unknown" ]; then
                 RUNNER_LABEL="ec2-${RUN_ID_TAG}"
+                # A runner is registered in the repository whose run started it.
                 # `|| true` on the assignment: under set -e -o pipefail, a
                 # transient failure of `gh api` here (rate limit, network
                 # blip) would otherwise abort the whole script mid-loop,
                 # silently skipping every remaining candidate instance this
                 # cycle -- exactly the "no silent skips" promise above.
-                RUNNER_ID=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runners" 2>/dev/null \
-                    | jq -r --arg label "$RUNNER_LABEL" '.runners[] | select(.labels[].name == $label) | .id' \
-                    | head -n1) || true
+                for RUNNER_REPO in $RUN_REPOSITORIES; do
+                    RUNNER_ID=$(gh api --paginate "repos/${RUNNER_REPO}/actions/runners" 2>/dev/null \
+                        | jq -r --arg label "$RUNNER_LABEL" '.runners[] | select(.labels[].name == $label) | .id' \
+                        | head -n1) || true
+                    [ -z "$RUNNER_ID" ] || break
+                done
                 if [ -n "$RUNNER_ID" ] && [ "$RUNNER_ID" != "null" ]; then
-                    if gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runners/${RUNNER_ID}" > /dev/null 2>&1; then
+                    if gh api --method DELETE "repos/${RUNNER_REPO}/actions/runners/${RUNNER_ID}" > /dev/null 2>&1; then
                         echo -e "${GREEN}Deregistered lingering runner ${RUNNER_LABEL} (id ${RUNNER_ID}).${RESET}"
                     else
                         echo -e "${YELLOW}Runner ${RUNNER_LABEL} deregistration failed or already gone.${RESET}"
