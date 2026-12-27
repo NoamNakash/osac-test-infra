@@ -629,6 +629,16 @@ jobs:
             sudo /usr/local/sbin/osac-compact-dns add "${CLONE_NAME}"
           fi
 
+      # OLM resolves no Subscription while any catalog in openshift-marketplace is
+      # broken, so a failed pull of a catalog nothing uses blocks the install.
+      # certified-operators stays: test_native_csi_driver_install.py installs from it.
+      - name: Turn off unused operator catalogs
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: |
+          oc patch operatorhub cluster --type=merge \
+            -p '{"spec":{"sources":[{"name":"community-operators","disabled":true}]}}'
+
       # The steps below only run when chart-oci-repo is set (the
       # staging/release-validation path). Default (empty) behavior is
       # untouched: they're all gated on inputs.chart-oci-repo != ''.
