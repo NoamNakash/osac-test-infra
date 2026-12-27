@@ -5,7 +5,10 @@
 # the CNV configure hook and can BackoffLimitExceeded on an already-configured cluster.
 lvms:
   deviceSelector:
+    # The guest has an OS disk and an empty disk, and Linux can give either one
+    # the name sda. LVMS skips the partitioned one.
     optionalPaths:
+      - /dev/sda
       - /dev/sdb
 keycloak:
   devFixtures:
