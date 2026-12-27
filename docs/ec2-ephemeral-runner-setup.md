@@ -245,7 +245,7 @@ secret, and AAP license are fetched from Vault automatically.
 
 ## Orphan-instance watchdog
 
-`ec2-runner-orphan-watchdog.yml` runs on a schedule (every 15 minutes, plus
+`aws-ec2-watchdog.yml` runs on a schedule (every 15 minutes, plus
 manual `workflow_dispatch`) on the same `osac-ci-orchestrator` runner, and
 terminates any `osac-ephemeral`-tagged instance that `ec2-runner-teardown.yml`
 failed to clean up -- e.g. a cancelled run, an orchestrator crash mid-job,

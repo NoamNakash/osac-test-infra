@@ -1,4 +1,4 @@
-"""Unit tests for scripts/aws-route53-cleanup.py: which records the watchdog may delete."""
+"""Unit tests for scripts/aws-route53-watchdog.py: which records the watchdog may delete."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts/aws-route53-cleanup.py"
-spec = importlib.util.spec_from_file_location("aws_route53_cleanup", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/aws-route53-watchdog.py"
+spec = importlib.util.spec_from_file_location("aws_route53_watchdog", SCRIPT)
 watchdog = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(watchdog)
 

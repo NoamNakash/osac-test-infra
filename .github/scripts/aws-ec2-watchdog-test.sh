@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Which instances aws-ec2-cleanup.sh terminates, with the aws and gh commands replaced by stubs.
+# Which instances aws-ec2-watchdog.sh terminates, with the aws and gh commands replaced by stubs.
 
 set -euo pipefail
 
-SCRIPT="$(cd "$(dirname "$0")/../.." && pwd)/scripts/ec2-runner/aws-ec2-cleanup.sh"
+SCRIPT="$(cd "$(dirname "$0")/../.." && pwd)/scripts/ec2-runner/aws-ec2-watchdog.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "${WORK}"' EXIT
 mkdir "${WORK}/bin"

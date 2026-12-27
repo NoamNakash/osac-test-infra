@@ -3,7 +3,7 @@ name: AWS Route 53 Watchdog
 
 # Backstop for the "Remove the lab's DNS records" step of the Netris jobs: a job
 # that is killed leaves its records in the shared Route 53 zone, and a full zone
-# stops every new lab. See scripts/aws-route53-cleanup.py for what it may delete.
+# stops every new lab. See scripts/aws-route53-watchdog.py for what it may delete.
 #
 # A pull request that changes the watchdog gets a dry run. Only from a branch of
 # this repository: a fork must not run code on the orchestrator.
@@ -20,7 +20,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - scripts/aws-route53-cleanup.py
+      - scripts/aws-route53-watchdog.py
       - .github/workflows/aws-route53-watchdog.yml
 
 permissions:
@@ -68,4 +68,4 @@ jobs:
         run: |
           args=(--zone ecoeng-osac-ci.devcluster.openshift.com --repo osac-project/osac-test-infra --repo osac-project/osac)
           if [ "${APPLY}" = "true" ]; then args+=(--apply); fi
-          python3 -I scripts/aws-route53-cleanup.py "${args[@]}"
+          python3 -I scripts/aws-route53-watchdog.py "${args[@]}"
