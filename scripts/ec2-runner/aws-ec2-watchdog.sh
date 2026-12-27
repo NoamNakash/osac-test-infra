@@ -136,16 +136,20 @@ while IFS=$'\t' read -r INSTANCE_ID LAUNCH_TIME RUN_ID_TAG; do
 
             if [ "$RUN_ID_TAG" != "unknown" ]; then
                 RUNNER_LABEL="ec2-${RUN_ID_TAG}"
+                # A runner is registered in the repository whose run started it.
                 # `|| true` on the assignment: under set -e -o pipefail, a
                 # transient failure of `gh api` here (rate limit, network
                 # blip) would otherwise abort the whole script mid-loop,
                 # silently skipping every remaining candidate instance this
                 # cycle -- exactly the "no silent skips" promise above.
-                RUNNER_ID=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runners" 2>/dev/null \
-                    | jq -r --arg label "$RUNNER_LABEL" '.runners[] | select(.labels[].name == $label) | .id' \
-                    | head -n1) || true
+                for RUNNER_REPO in $RUN_REPOSITORIES; do
+                    RUNNER_ID=$(gh api --paginate "repos/${RUNNER_REPO}/actions/runners" 2>/dev/null \
+                        | jq -r --arg label "$RUNNER_LABEL" '.runners[] | select(.labels[].name == $label) | .id' \
+                        | head -n1) || true
+                    [ -z "$RUNNER_ID" ] || break
+                done
                 if [ -n "$RUNNER_ID" ] && [ "$RUNNER_ID" != "null" ]; then
-                    if gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runners/${RUNNER_ID}" > /dev/null 2>&1; then
+                    if gh api --method DELETE "repos/${RUNNER_REPO}/actions/runners/${RUNNER_ID}" > /dev/null 2>&1; then
                         echo -e "${GREEN}Deregistered lingering runner ${RUNNER_LABEL} (id ${RUNNER_ID}).${RESET}"
                     else
                         echo -e "${YELLOW}Runner ${RUNNER_LABEL} deregistration failed or already gone.${RESET}"
