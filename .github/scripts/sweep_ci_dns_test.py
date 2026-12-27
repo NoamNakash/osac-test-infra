@@ -39,6 +39,10 @@ class SweepTest(unittest.TestCase):
     def test_only_records_of_old_finished_labs(self) -> None:
         self.assertEqual(sweep.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
 
+    def test_the_shape_hides_ids(self) -> None:
+        self.assertEqual(sweep.shape(f"api.order-q7wbb.{ZONE}.", ZONE), "api.order-#")
+        self.assertEqual(sweep.shape(f"api.e2e-ci-100.{ZONE}.", ZONE), "api.#-ci-#")
+
     def run_main(self, *extra: str) -> list[tuple[str, ...]]:
         calls = []
 

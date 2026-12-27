@@ -41,6 +41,12 @@ def leftovers(records: list[dict], zone: str, newest: int, unfinished: set[int])
     return found
 
 
+def shape(name: str, zone: str) -> str:
+    """The name without the zone and with ids and random parts replaced, to count records of one kind."""
+    labels = name.rstrip(".").removesuffix(zone).rstrip(".").split(".")
+    return ".".join(re.sub(r"[a-z0-9]*\d[a-z0-9]*|(?<=-)[a-z0-9]{5}$", "#", label) for label in labels)
+
+
 def newest_old_run(repo: str) -> int:
     """The latest run created more than a day ago. Run ids grow over time in all of GitHub, not per repository."""
     before = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -77,6 +83,13 @@ def main() -> None:
     others = Counter(record["Type"] for record in records if lab_run_id(record["Name"], args.zone) is None)
     print(f"{len(records)} records in the zone, {len(old)} of them left by {len(labs)} finished CI labs")
     print(f"not from CI labs, never touched: {sum(others.values())} {dict(others)}")
+    shapes = Counter(
+        shape(record["Name"], args.zone) for record in records if lab_run_id(record["Name"], args.zone) is None
+    )
+    for name, count in shapes.most_common():
+        if count >= 10:  # the log is public, so no single names
+            print(f"  {count} x {name}")
+    print("some of the records to delete:")
     for record in old[:5] + old[-5:]:
         print(f"  {record['Name']}")
     if not args.apply:
