@@ -837,12 +837,14 @@ jobs:
           echo "Guest ingress VIP range: ${GUEST_INGRESS_IP_RANGE}"
 
           # Configure CaaS domain (after image overrides so helm upgrade cannot overwrite)
+          # The clusters get a subdomain of this run, so ci-dns-sweep.yml can tell which records are left over.
+          RUN_DOMAIN="ci-${GITHUB_RUN_ID}.${CAAS_DOMAIN}"
           oc patch configmap cluster-fulfillment-ig -n "${INSTALLER_NAMESPACE}" --type=merge \
             -p "{\"data\":{
                 \"DNS_ZONE\":\"${CAAS_DOMAIN}\",
-                \"EXTERNAL_ACCESS_BASE_DOMAIN\":\"${CAAS_DOMAIN}\",
-                \"EXTERNAL_ACCESS_SUPPORTED_BASE_DOMAINS\":\"${CAAS_DOMAIN}\",
-                \"HOSTED_CLUSTER_BASE_DOMAIN\":\"${CAAS_DOMAIN}\",
+                \"EXTERNAL_ACCESS_BASE_DOMAIN\":\"${RUN_DOMAIN}\",
+                \"EXTERNAL_ACCESS_SUPPORTED_BASE_DOMAINS\":\"${RUN_DOMAIN}\",
+                \"HOSTED_CLUSTER_BASE_DOMAIN\":\"${RUN_DOMAIN}\",
                 \"CI_GUEST_INGRESS_IP_RANGE\":\"${GUEST_INGRESS_IP_RANGE}\"
             }}"
 
