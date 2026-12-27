@@ -178,6 +178,10 @@ on:
 jobs:
   e2e:
     runs-on: ${{ inputs.runner-label }}
+    # All suites run one after another here, longer than the 6 hours GitHub
+    # allows a job by default: VMaaS and CaaS take about 4h40, BMaaS up to 2h
+    # more, plus about 45 minutes of setup.
+    timeout-minutes: 540
     environment: e2e-test
     permissions:
       contents: read
