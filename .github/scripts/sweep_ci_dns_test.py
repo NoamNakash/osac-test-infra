@@ -1,0 +1,83 @@
+"""Unit tests for scripts/sweep-ci-dns.py: which records the sweep may delete."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/sweep-ci-dns.py"
+spec = importlib.util.spec_from_file_location("sweep_ci_dns", SCRIPT)
+sweep = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sweep)
+
+ZONE = "ci.example.com"
+
+
+def record(name: str, kind: str = "A") -> dict:
+    return {"Name": f"{name}.{ZONE}.", "Type": kind, "TTL": 300, "ResourceRecords": [{"Value": "198.51.100.2"}]}
+
+
+OLD = [record("api.ocp-sno.ci-100-vmaas"), record("\\052.apps.ocp-sno.ci-100-bmaas"), record("api.ocp-sno.ci-90")]
+KEPT = [
+    record("api.ocp-sno.jsmith"),
+    record("api.ocp-sno.ci-jsmith"),
+    record("autopilot-test"),
+    record("api.e2e-ci-100"),
+    record("api.ocp-sno.ci-100-vmaas", "TXT"),
+    record("api.ocp-sno.ci-201-vmaas"),
+    record("api.ocp-sno.ci-150-vmaas"),
+    {"Name": f"{ZONE}.", "Type": "NS", "TTL": 300, "ResourceRecords": []},
+    {"Name": f"api.ci-100.other-{ZONE}.", "Type": "A", "TTL": 300, "ResourceRecords": []},
+]
+
+
+class SweepTest(unittest.TestCase):
+    def test_only_records_of_old_finished_labs(self) -> None:
+        self.assertEqual(sweep.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
+
+    def run_main(self, *extra: str) -> list[tuple[str, ...]]:
+        calls = []
+
+        def call(*command: str) -> str:
+            calls.append(command)
+            if "list-hosted-zones-by-name" in command:
+                return json.dumps({"HostedZones": [{"Id": "Z1", "Name": f"{ZONE}."}]})
+            if "list-resource-record-sets" in command:
+                return json.dumps({"ResourceRecordSets": OLD + KEPT})
+            if command[0] == "gh":
+                return "200" if "created=" in command[2] else "150\n"
+            return ""
+
+        with (
+            mock.patch.object(sweep, "call", call),
+            mock.patch.object(sys, "argv", ["sweep", "--zone", ZONE, "--repo", "o/r", *extra]),
+        ):
+            sweep.main()
+        return [command for command in calls if "change-resource-record-sets" in command]
+
+    def test_a_dry_run_changes_nothing(self) -> None:
+        self.assertEqual(self.run_main(), [])
+
+    def test_apply_deletes_in_batches(self) -> None:
+        with mock.patch.object(sweep, "BATCH", 2):
+            batches = [json.loads(command[-1])["Changes"] for command in self.run_main("--apply")]
+        self.assertEqual([len(batch) for batch in batches], [2, 1])
+        self.assertEqual([change["ResourceRecordSet"] for batch in batches for change in batch], OLD)
+        self.assertEqual({change["Action"] for batch in batches for change in batch}, {"DELETE"})
+
+    def test_a_similar_zone_is_not_used(self) -> None:
+        zones = json.dumps({"HostedZones": [{"Id": "Z2", "Name": "ci.example.community."}]})
+        with (
+            mock.patch.object(sweep, "call", lambda *_: zones),
+            mock.patch.object(sys, "argv", ["sweep", "--zone", ZONE, "--repo", "o/r", "--apply"]),
+            self.assertRaises(SystemExit),
+        ):
+            sweep.main()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

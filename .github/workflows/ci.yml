@@ -59,6 +59,7 @@ jobs:
           python3 -I .github/scripts/test_pick_release_line_refs.py
           python3 -I .github/scripts/pull_vast_artifact_test.py
           python3 -I .github/scripts/deploy_setup_playbook_test.py
+          python3 -I .github/scripts/sweep_ci_dns_test.py
           python3 -I .github/scripts/gather_diagnostics_test.py
           python3 -I .github/scripts/netris_lab_apt_test.py
           python3 -I .github/scripts/netris_lab_topology_test.py

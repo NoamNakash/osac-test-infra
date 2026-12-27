@@ -979,6 +979,14 @@ jobs:
         with:
           artifact-name: vmaas-netris-ec2-runner-logs${{ inputs.storage-enabled && '-vast' || '' }}  # one per suite: the merge queue runs both in one run
 
+      # Last, so the diagnostics can still use the names. A job killed before this
+      # leaves its records to ci-dns-sweep.yml.
+      - name: Remove the lab's DNS records
+        if: always() && endsWith(needs.provision.outputs.runner-label, format('-{0}', github.run_attempt))
+        continue-on-error: true
+        timeout-minutes: 5
+        run: make -C infra/netris cleanup-dns
+
   teardown:
     needs: [provision, push-secrets, e2e]
     if: always()

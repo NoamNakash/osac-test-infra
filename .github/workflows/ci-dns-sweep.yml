@@ -1,0 +1,71 @@
+---
+name: CI DNS Record Sweep
+
+# Backstop for the "Remove the lab's DNS records" step of the Netris jobs: a job
+# that is killed leaves its records in the shared Route 53 zone, and a full zone
+# stops every new lab. See scripts/sweep-ci-dns.py for what it may delete.
+#
+# A pull request that changes the sweep gets a dry run. Only from a branch of
+# this repository: a fork must not run code on the orchestrator.
+on:
+  schedule:
+    - cron: "40 6 * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete the records. Off: only report what would be deleted"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/sweep-ci-dns.py
+      - .github/workflows/ci-dns-sweep.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-dns-sweep
+
+jobs:
+  sweep:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: osac-ci-orchestrator
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Validate and bootstrap
+        id: setup
+        uses: ./.github/actions/validate-and-bootstrap
+        with:
+          test-suite: ci-dns-sweep
+          run-id: ${{ github.run_id }}
+
+      - name: Fetch Route 53 credentials
+        id: route53-creds
+        uses: ./.github/actions/fetch-route53-creds
+        with:
+          role-id: ${{ steps.setup.outputs.role-id }}
+          secret-id: ${{ steps.setup.outputs.secret-id }}
+
+      - name: Sweep the records of finished labs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_ACCESS_KEY_ID: ${{ steps.route53-creds.outputs.ROUTE53_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.route53-creds.outputs.ROUTE53_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          APPLY: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply) }}
+        run: |
+          args=(--zone ecoeng-osac-ci.devcluster.openshift.com --repo osac-project/osac-test-infra --repo osac-project/osac)
+          if [ "${APPLY}" = "true" ]; then args+=(--apply); fi
+          python3 -I scripts/sweep-ci-dns.py "${args[@]}"

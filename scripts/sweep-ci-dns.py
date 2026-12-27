@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Delete the DNS records that finished CI labs left in the shared Route 53 zone.
+
+Each Netris lab adds records under ci-<run id>[-<suite>].<zone> and removes them at the end of its job. A job that
+is killed leaves them, and a full zone (10,000 records) stops every new lab. Only names of that form are touched,
+only when the run is older than a day and not running again. A dry run unless --apply is given.
+
+Needs the aws CLI with the zone's credentials, and the gh CLI.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+
+UNFINISHED = ("queued", "in_progress", "waiting", "pending", "requested")
+BATCH = 300
+
+
+def call(*command: str) -> str:
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+
+def lab_run_id(name: str, zone: str) -> int | None:
+    """The run id in a CI lab's record name, or None for every other record."""
+    match = re.fullmatch(rf"(?:.+\.)?ci-(\d+)(?:-[a-z]+)?\.{re.escape(zone)}\.?", name)
+    return int(match[1]) if match else None
+
+
+def leftovers(records: list[dict], zone: str, newest: int, unfinished: set[int]) -> list[dict]:
+    """The A records of CI labs whose run is not newer than `newest` and not in `unfinished`."""
+    found = []
+    for record in records:
+        run_id = lab_run_id(record["Name"], zone)
+        if record["Type"] == "A" and run_id is not None and run_id <= newest and run_id not in unfinished:
+            found.append(record)
+    return found
+
+
+def newest_old_run(repo: str) -> int:
+    """The latest run created more than a day ago. Run ids grow over time in all of GitHub, not per repository."""
+    before = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    path = f"repos/{repo}/actions/runs?created=%3C{before}&per_page=1"
+    return int(call("gh", "api", path, "-q", ".workflow_runs[0].id"))
+
+
+def unfinished_runs(repos: list[str]) -> set[int]:
+    ids: set[int] = set()
+    for repo in repos:
+        for status in UNFINISHED:
+            path = f"repos/{repo}/actions/runs?status={status}&per_page=100"
+            ids.update(int(line) for line in call("gh", "api", "--paginate", path, "-q", ".workflow_runs[].id").split())
+    return ids
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--zone", required=True)
+    parser.add_argument("--repo", action="append", required=True, help="a repository whose runs create labs")
+    parser.add_argument("--apply", action="store_true", help="delete; without it only report")
+    args = parser.parse_args()
+
+    zones = json.loads(call("aws", "route53", "list-hosted-zones-by-name", "--dns-name", args.zone))["HostedZones"]
+    zone_id = next((zone["Id"] for zone in zones if zone["Name"] == f"{args.zone}."), None)
+    if zone_id is None:
+        raise SystemExit(f"no hosted zone named {args.zone}")
+    # The records first: a run that starts after this has no record in the list.
+    records = json.loads(call("aws", "route53", "list-resource-record-sets", "--hosted-zone-id", zone_id))
+    records = records["ResourceRecordSets"]
+    old = leftovers(records, args.zone, newest_old_run(args.repo[0]), unfinished_runs(args.repo))
+
+    labs = {lab_run_id(record["Name"], args.zone) for record in old}
+    others = Counter(record["Type"] for record in records if lab_run_id(record["Name"], args.zone) is None)
+    print(f"{len(records)} records in the zone, {len(old)} of them left by {len(labs)} finished CI labs")
+    print(f"not from CI labs, never touched: {sum(others.values())} {dict(others)}")
+    for record in old[:5] + old[-5:]:
+        print(f"  {record['Name']}")
+    if not args.apply:
+        print("dry run: nothing was deleted")
+        return
+    for start in range(0, len(old), BATCH):
+        changes = [{"Action": "DELETE", "ResourceRecordSet": record} for record in old[start : start + BATCH]]
+        call(
+            "aws", "route53", "change-resource-record-sets", "--hosted-zone-id", zone_id,
+            "--change-batch", json.dumps({"Changes": changes}),
+        )  # fmt: skip
+        print(f"deleted {start + len(changes)} of {len(old)}")
+
+
+if __name__ == "__main__":
+    main()
