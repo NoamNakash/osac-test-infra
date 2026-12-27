@@ -1,11 +1,11 @@
 ---
-name: CI DNS Record Sweep
+name: AWS Route 53 Cleanup
 
 # Backstop for the "Remove the lab's DNS records" step of the Netris jobs: a job
 # that is killed leaves its records in the shared Route 53 zone, and a full zone
-# stops every new lab. See scripts/sweep-ci-dns.py for what it may delete.
+# stops every new lab. See scripts/aws-route53-cleanup.py for what it may delete.
 #
-# A pull request that changes the sweep gets a dry run. Only from a branch of
+# A pull request that changes the cleanup gets a dry run. Only from a branch of
 # this repository: a fork must not run code on the orchestrator.
 on:
   schedule:
@@ -20,17 +20,17 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - scripts/sweep-ci-dns.py
-      - .github/workflows/ci-dns-sweep.yml
+      - scripts/aws-route53-cleanup.py
+      - .github/workflows/aws-route53-cleanup.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-dns-sweep
+  group: aws-route53-cleanup
 
 jobs:
-  sweep:
+  cleanup:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: osac-ci-orchestrator
     timeout-minutes: 15
@@ -47,7 +47,7 @@ jobs:
         id: setup
         uses: ./.github/actions/validate-and-bootstrap
         with:
-          test-suite: ci-dns-sweep
+          test-suite: aws-route53-cleanup
           run-id: ${{ github.run_id }}
 
       - name: Fetch Route 53 credentials
@@ -57,7 +57,7 @@ jobs:
           role-id: ${{ steps.setup.outputs.role-id }}
           secret-id: ${{ steps.setup.outputs.secret-id }}
 
-      - name: Sweep the records of finished labs
+      - name: Delete the records of finished labs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,4 +68,4 @@ jobs:
         run: |
           args=(--zone ecoeng-osac-ci.devcluster.openshift.com --repo osac-project/osac-test-infra --repo osac-project/osac)
           if [ "${APPLY}" = "true" ]; then args+=(--apply); fi
-          python3 -I scripts/sweep-ci-dns.py "${args[@]}"
+          python3 -I scripts/aws-route53-cleanup.py "${args[@]}"

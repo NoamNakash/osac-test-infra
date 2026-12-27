@@ -838,7 +838,7 @@ jobs:
           echo "Guest ingress VIP range: ${GUEST_INGRESS_IP_RANGE}"
 
           # Configure CaaS domain (after image overrides so helm upgrade cannot overwrite)
-          # The clusters get a subdomain of this run, so ci-dns-sweep.yml can tell which records are left over.
+          # The clusters get a subdomain of this run, so aws-route53-cleanup.yml can tell which records are left over.
           RUN_DOMAIN="ci-${GITHUB_RUN_ID}.${CAAS_DOMAIN}"
           oc patch configmap cluster-fulfillment-ig -n "${INSTALLER_NAMESPACE}" --type=merge \
             -p "{\"data\":{
@@ -1048,7 +1048,7 @@ jobs:
           kubeconfig-path: ${{ runner.temp }}/kubeconfig
           junit-path: ${{ runner.temp }}/test-output/junit.xml
 
-      # 300s, not 120s: the install-hook evidence sweep runs early in the
+      # 300s, not 120s: the install-hook evidence cleanup runs early in the
       # gather, and against a degraded API it needs the room. A gather killed
       # by this cap uploads nothing at all (no .redaction-complete), so a cap
       # that is too tight loses the very evidence this path exists to keep

@@ -718,7 +718,7 @@ jobs:
           artifact-name: caas-netris-ec2-runner-logs
 
       # Last, so the diagnostics can still use the names. A job killed before this
-      # leaves its records to ci-dns-sweep.yml.
+      # leaves its records to aws-route53-cleanup.yml.
       - name: Remove the lab's DNS records
         if: always() && endsWith(needs.provision.outputs.runner-label, format('-{0}', github.run_attempt))
         continue-on-error: true
