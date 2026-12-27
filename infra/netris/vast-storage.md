@@ -538,7 +538,7 @@ this lab, tenants sit behind the Netris NAT gateway, so the lab adds the
 network pieces that make the OSAC-created objects reachable:
 
 - **Tenants arrive from their SNAT address.** A tenant's traffic reaches the
-  host from the NAT slice (`198.51.100.24/29`), so that is the source address
+  host from the NAT slice (`198.51.100.128/25`), so that is the source address
   VAST sees.
 - **The SNO node mounts VM disks.** virt-launcher pods mount the NFS volume
   from the node, which has no NAT gateway. Its traffic arrives as

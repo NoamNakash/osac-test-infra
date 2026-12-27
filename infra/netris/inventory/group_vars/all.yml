@@ -61,18 +61,19 @@ ocp_underlay_ocp_asn: 4209999999
 
 # Only the external_ip/ and references/ tests of tests/e2e/networking/vmaas
 # allocate from this separate test-only range. The NAT and ExternalIP tests of
-# the main VMaaS networking module use the routed 198.51.100.24/29 pool and run
+# the main VMaaS networking module use the routed 198.51.100.128/25 pool and run
 # without ocp_vmaas_external_ip_*. The route for this RFC1918 prefix is
 # deliberately not installed until the OCP/Netris/ISP path has a narrow,
 # verified policy for it.
 osac_vmaas_external_ip_pool_cidr: "172.27.0.0/16"
 
-# OSAC tenant ExternalIPPool CIDR. The host routes this toward the softgate/ISP
-# (see deploy-infra) so tenant ExternalIPs are reachable. Must not overlap the
-# mgmt pools (nat_cidr 198.51.100.0/29, bgp_link 198.51.100.8/29,
-# l4lb 198.51.100.16/29). OSAC creates the Netris allocation itself when a
-# tenant ExternalIP is requested; the lab only prepares host routing/masquerade.
-osac_external_ip_pool_cidr: "198.51.100.24/29"
+# OSAC tenant ExternalIPPool CIDR: the upper half of 198.51.100.0/24. The lower
+# half holds the lab's own ranges (nat_cidr .0/29, bgp_link .8/29, l4lb .16/29,
+# bmaas_provisioning_snat_cidr .32/29), and the two must not overlap. The host
+# routes this toward the softgate/ISP (see deploy-infra) so tenant ExternalIPs
+# are reachable. OSAC creates the Netris allocation itself when a tenant
+# ExternalIP is requested; the lab only prepares host routing/masquerade.
+osac_external_ip_pool_cidr: "198.51.100.128/25"
 osac_external_ip_pool_name: "netris-lab-public"
 
 # Configuration file (INI format, optional — values fall back to env vars)
@@ -274,7 +275,7 @@ bmaas_provisioning_dhcp_end: "10.98.0.{{ [2, lab_servers | int] | max }}"
 bmaas_provisioning_fabric_iface: "eth9"   # must match bmaas_vm_interfaces fabric NIC
 # External IP the provisioning SNAT maps egress to. Must be host-routed to the
 # ISP (see deploy-infra) and not overlap the other 198.51.100.0/24 pools
-# (nat .0/29, bgp .8/29, l4lb .16/29, tenant .24/29, ocp .1/.2, assisted .9).
+# (nat .0/29, bgp .8/29, l4lb .16/29, tenant .128/25, ocp .1/.2, assisted .9).
 bmaas_provisioning_snat_ip: "198.51.100.33"
 bmaas_provisioning_snat_cidr: "198.51.100.32/29"
 # The provisioning SNAT target must live in a Netris IPAM subnet with purpose
