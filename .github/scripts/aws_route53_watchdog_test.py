@@ -37,12 +37,45 @@ KEPT = [
 ]
 
 
+HOUR = 494_005
+SEEN_NOW = 2000 + HOUR % 1000
+
+
+def cluster(name: str, ttl: int, kind: str = "A") -> dict:
+    return record(name, kind) | {"TTL": ttl}
+
+
 class WatchdogTest(unittest.TestCase):
     def test_only_records_of_old_finished_labs(self) -> None:
         self.assertEqual(watchdog.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
 
+    def test_clusters_are_deleted_12_hours_after_they_are_first_seen(self) -> None:
+        old = [cluster("api.order-q7wbb", SEEN_NOW + 1000 - 12), cluster("\\052.apps.order-q7wbb", 2500)]
+        new = [cluster("api-int.order-abcde", 1800), cluster("api.order-abcde", 300)]
+        waiting = [cluster("api.order-vwxyz", SEEN_NOW), cluster("api.order-vwxyz", SEEN_NOW + 1000 - 11)]
+        other = [
+            cluster("api.order-q7wbb.jsmith", 2500),
+            cluster("order-q7wbb", 2500),
+            cluster("api.order-service", 2500),
+            cluster("api.order-q7wbb", 2500, "TXT"),
+            cluster("api.ocp-sno.jsmith", 2500),
+        ]
+        records = old + new + waiting + other
+        self.assertEqual(watchdog.cluster_leftovers(records, ZONE, HOUR), (old, new))
+
+    def test_apply_marks_a_new_cluster_and_a_second_run_leaves_it(self) -> None:
+        with mock.patch.object(sys.modules[__name__], "KEPT", [cluster("api.order-q7wbb", 1800)]):
+            changes = [c for command in self.run_main("--apply") for c in json.loads(command[-1])["Changes"]]
+        upserts = [c["ResourceRecordSet"] for c in changes if c["Action"] == "UPSERT"]
+        self.assertEqual([r | {"TTL": 1800} for r in upserts], [cluster("api.order-q7wbb", 1800)])
+        self.assertEqual([c["ResourceRecordSet"] for c in changes if c["Action"] == "DELETE"], OLD)
+        with mock.patch.object(sys.modules[__name__], "KEPT", upserts):
+            changes = [c for command in self.run_main("--apply") for c in json.loads(command[-1])["Changes"]]
+        self.assertEqual([c["ResourceRecordSet"] for c in changes], OLD)
+
     def test_the_shape_hides_ids(self) -> None:
         self.assertEqual(watchdog.shape(f"api.order-q7wbb.{ZONE}.", ZONE), "api.order-#")
+        self.assertEqual(watchdog.shape(f"api.ocp-sno.52173892284-1.{ZONE}.", ZONE), "api.ocp-sno.RUN-#")
         self.assertEqual(watchdog.shape(f"api.e2e-ci-100.{ZONE}.", ZONE), "api.#-ci-#")
 
     def run_main(self, *extra: str) -> list[tuple[str, ...]]:
