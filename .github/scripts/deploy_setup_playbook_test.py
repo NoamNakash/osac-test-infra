@@ -17,6 +17,7 @@ Run: python3 -I .github/scripts/deploy_setup_playbook_test.py [playbook]
 
 from __future__ import annotations
 
+import ipaddress
 import sys
 import unittest
 from pathlib import Path
@@ -95,6 +96,21 @@ class CollectionsTest(unittest.TestCase):
                 if "ansible-galaxy" in path.read_text():
                     downloads.append(str(path.relative_to(self.NETRIS)))
         self.assertEqual(downloads, [])
+
+
+class LabRangesTest(unittest.TestCase):
+    """The tenants' ExternalIPs share 198.51.100.0/24 with the lab's own ranges."""
+
+    NETRIS = DEFAULT.parents[1]
+
+    def test_tenant_pool_is_apart_from_the_lab_ranges(self) -> None:
+        lab = yaml.safe_load((self.NETRIS / "netris-lab/group_vars/all.yml").read_text())
+        values = lab | yaml.safe_load((self.NETRIS / "inventory/group_vars/all.yml").read_text())
+        pool = ipaddress.ip_network(values["osac_external_ip_pool_cidr"])
+        # The VAST lab lets the whole /24 in and access.md tunnels it, so the pool must stay inside.
+        self.assertTrue(pool.subnet_of(ipaddress.ip_network("198.51.100.0/24")), pool)
+        for name in ("nat_cidr", "bgp_link_subnet", "l4lb_cidr", "bmaas_provisioning_snat_cidr"):
+            self.assertFalse(pool.overlaps(ipaddress.ip_network(values[name])), f"{pool} overlaps {name}")
 
 
 if __name__ == "__main__":

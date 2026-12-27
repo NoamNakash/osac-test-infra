@@ -464,7 +464,7 @@ catalog and `all.yml` list different keys.
 | `ocp_underlay_leaf_port` | `swp1s0` (`swp1s1` with one leaf) | `deploy-infra` |
 | `ocp_underlay_p2p_cidr` | `192.0.2.0/30` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab`, `setup-vmaas playbook` |
 | `ocp_underlay_ocp_asn` | `4209999999` | `configure-cudn-evpn`, `deploy-infra`, `netris-lab` |
-| `osac_external_ip_pool_cidr` | `198.51.100.24/29` | `create-caas`, `deploy-infra`, `lab-external-ip-pool`, `prepare-osac-e2e-tenant`, `setup-bmaas`, `setup-vmaas playbook` |
+| `osac_external_ip_pool_cidr` | `198.51.100.128/25` | `create-caas`, `deploy-infra`, `lab-external-ip-pool`, `prepare-osac-e2e-tenant`, `setup-bmaas`, `setup-vmaas playbook` |
 | `osac_external_ip_pool_name` | `netris-lab-public` | `lab-external-ip-pool`, `prepare-osac-e2e-tenant`, `setup-bmaas`, `setup-vmaas playbook` |
 | `ocp_version` | `4.22` | other keys in `all.yml` only |
 | `ocp_cluster_name` | `ocp-sno` | `access-doc`, `cleanup-dns playbook`, `configure-dns`, `destroy-full playbook`, `destroy-ocp playbook`, `gather-infra`, `restore-ocp` |
@@ -602,7 +602,7 @@ The setup roles export lab facts and do not call osac. osac's E2E session fixtur
 | `.env.infra` key | Value | Written by | osac object created |
 |---|---|---|---|
 | `OSAC_EXTERNAL_IP_POOL` | `osac_external_ip_pool_name` (`netris-lab-public`) | `lab-external-ip-pool` (`setup-caas`, `setup-bmaas`, `setup-vmaas`) | routed ExternalIPPool, adopted when one with the same CIDR exists |
-| `OSAC_EXTERNAL_IP_POOL_CIDR` | `osac_external_ip_pool_cidr` (`198.51.100.24/29`) | `lab-external-ip-pool` | same pool |
+| `OSAC_EXTERNAL_IP_POOL_CIDR` | `osac_external_ip_pool_cidr` (`198.51.100.128/25`) | `lab-external-ip-pool` | same pool |
 | `OSAC_BMI_INSTANCE_TYPE` | `bmaas_bmit_name` (`default`) | `setup-bmaas` | BMI type name (the root `shared_bmi_instance_type` fixture creates it in every suite, with the keys below) |
 | `OSAC_BMI_INSTANCE_TYPE_HOST_LABEL` | `osac.openshift.io/host-type=<bmaas_bmit_name>` | `setup-bmaas` | BMI type host label selector |
 | `OSAC_BMI_INSTANCE_TYPE_CORES` | `bmaas_vm_vcpu` (`4`) | `setup-bmaas` | BMI type CPU cores |
