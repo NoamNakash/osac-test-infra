@@ -838,7 +838,7 @@ jobs:
           echo "Guest ingress VIP range: ${GUEST_INGRESS_IP_RANGE}"
 
           # Configure CaaS domain (after image overrides so helm upgrade cannot overwrite)
-          # The clusters get a subdomain of this run, so aws-route53-cleanup.yml can tell which records are left over.
+          # The clusters get a subdomain of this run, so aws-route53-watchdog.yml can tell which records are left over.
           RUN_DOMAIN="ci-${GITHUB_RUN_ID}.${CAAS_DOMAIN}"
           oc patch configmap cluster-fulfillment-ig -n "${INSTALLER_NAMESPACE}" --type=merge \
             -p "{\"data\":{

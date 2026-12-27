@@ -1,11 +1,11 @@
 ---
-name: AWS Route 53 Cleanup
+name: AWS Route 53 Watchdog
 
 # Backstop for the "Remove the lab's DNS records" step of the Netris jobs: a job
 # that is killed leaves its records in the shared Route 53 zone, and a full zone
-# stops every new lab. See scripts/aws-route53-cleanup.py for what it may delete.
+# stops every new lab. See scripts/aws-route53-watchdog.py for what it may delete.
 #
-# A pull request that changes the cleanup gets a dry run. Only from a branch of
+# A pull request that changes the watchdog gets a dry run. Only from a branch of
 # this repository: a fork must not run code on the orchestrator.
 on:
   schedule:
@@ -20,17 +20,17 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - scripts/aws-route53-cleanup.py
-      - .github/workflows/aws-route53-cleanup.yml
+      - scripts/aws-route53-watchdog.py
+      - .github/workflows/aws-route53-watchdog.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: aws-route53-cleanup
+  group: aws-route53-watchdog
 
 jobs:
-  cleanup:
+  watchdog:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: osac-ci-orchestrator
     timeout-minutes: 15
@@ -47,7 +47,7 @@ jobs:
         id: setup
         uses: ./.github/actions/validate-and-bootstrap
         with:
-          test-suite: aws-route53-cleanup
+          test-suite: aws-route53-watchdog
           run-id: ${{ github.run_id }}
 
       - name: Fetch Route 53 credentials
@@ -68,4 +68,4 @@ jobs:
         run: |
           args=(--zone ecoeng-osac-ci.devcluster.openshift.com --repo osac-project/osac-test-infra --repo osac-project/osac)
           if [ "${APPLY}" = "true" ]; then args+=(--apply); fi
-          python3 -I scripts/aws-route53-cleanup.py "${args[@]}"
+          python3 -I scripts/aws-route53-watchdog.py "${args[@]}"

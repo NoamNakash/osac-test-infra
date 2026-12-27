@@ -1,4 +1,4 @@
-"""Unit tests for scripts/aws-route53-cleanup.py: which records the cleanup may delete."""
+"""Unit tests for scripts/aws-route53-watchdog.py: which records the watchdog may delete."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts/aws-route53-cleanup.py"
-spec = importlib.util.spec_from_file_location("aws_route53_cleanup", SCRIPT)
-cleanup = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cleanup)
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/aws-route53-watchdog.py"
+spec = importlib.util.spec_from_file_location("aws_route53_watchdog", SCRIPT)
+watchdog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watchdog)
 
 ZONE = "ci.example.com"
 
@@ -35,13 +35,13 @@ KEPT = [
 ]
 
 
-class CleanupTest(unittest.TestCase):
+class WatchdogTest(unittest.TestCase):
     def test_only_records_of_old_finished_labs(self) -> None:
-        self.assertEqual(cleanup.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
+        self.assertEqual(watchdog.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
 
     def test_the_shape_hides_ids(self) -> None:
-        self.assertEqual(cleanup.shape(f"api.order-q7wbb.{ZONE}.", ZONE), "api.order-#")
-        self.assertEqual(cleanup.shape(f"api.e2e-ci-100.{ZONE}.", ZONE), "api.#-ci-#")
+        self.assertEqual(watchdog.shape(f"api.order-q7wbb.{ZONE}.", ZONE), "api.order-#")
+        self.assertEqual(watchdog.shape(f"api.e2e-ci-100.{ZONE}.", ZONE), "api.#-ci-#")
 
     def run_main(self, *extra: str) -> list[tuple[str, ...]]:
         calls = []
@@ -57,17 +57,17 @@ class CleanupTest(unittest.TestCase):
             return ""
 
         with (
-            mock.patch.object(cleanup, "call", call),
-            mock.patch.object(sys, "argv", ["cleanup", "--zone", ZONE, "--repo", "o/r", *extra]),
+            mock.patch.object(watchdog, "call", call),
+            mock.patch.object(sys, "argv", ["watchdog", "--zone", ZONE, "--repo", "o/r", *extra]),
         ):
-            cleanup.main()
+            watchdog.main()
         return [command for command in calls if "change-resource-record-sets" in command]
 
     def test_a_dry_run_changes_nothing(self) -> None:
         self.assertEqual(self.run_main(), [])
 
     def test_apply_deletes_in_batches(self) -> None:
-        with mock.patch.object(cleanup, "BATCH", 2):
+        with mock.patch.object(watchdog, "BATCH", 2):
             batches = [json.loads(command[-1])["Changes"] for command in self.run_main("--apply")]
         self.assertEqual([len(batch) for batch in batches], [2, 1])
         self.assertEqual([change["ResourceRecordSet"] for batch in batches for change in batch], OLD)
@@ -76,11 +76,11 @@ class CleanupTest(unittest.TestCase):
     def test_a_similar_zone_is_not_used(self) -> None:
         zones = json.dumps({"HostedZones": [{"Id": "Z2", "Name": "ci.example.community."}]})
         with (
-            mock.patch.object(cleanup, "call", lambda *_: zones),
-            mock.patch.object(sys, "argv", ["cleanup", "--zone", ZONE, "--repo", "o/r", "--apply"]),
+            mock.patch.object(watchdog, "call", lambda *_: zones),
+            mock.patch.object(sys, "argv", ["watchdog", "--zone", ZONE, "--repo", "o/r", "--apply"]),
             self.assertRaises(SystemExit),
         ):
-            cleanup.main()
+            watchdog.main()
 
 
 if __name__ == "__main__":
