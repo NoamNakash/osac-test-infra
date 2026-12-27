@@ -1,7 +1,7 @@
 ---
 name: EC2 Ephemeral Runner Orphan Watchdog
 
-# Independent backstop for scripts/ec2-runner/reap-orphans.sh's job: finds
+# Independent backstop for scripts/ec2-runner/aws-ec2-cleanup.sh's job: finds
 # and terminates any osac-ephemeral EC2 instance that ec2-runner-teardown.yml
 # (if: always(), called from a suite-specific workflow like e2e-bmaas-netris-full-install-caller.yml)
 # failed to clean up -- e.g. a cancelled run, an orchestrator crash mid-job,
@@ -29,12 +29,12 @@ on:
         required: false
         default: "us-east-1 us-east-2 us-west-2 us-west-1"
       max-age-minutes:
-        description: "Terminate any osac-ephemeral instance older than this regardless of its run's status (safety net) -- see reap-orphans.sh's header comment for how this default was chosen"
+        description: "Terminate any osac-ephemeral instance older than this regardless of its run's status (safety net) -- see aws-ec2-cleanup.sh's header comment for how this default was chosen"
         required: false
         default: "720"
 
 jobs:
-  reap-orphans:
+  aws-ec2-cleanup:
     runs-on: osac-ci-orchestrator
     timeout-minutes: 10
     permissions:
@@ -85,9 +85,9 @@ jobs:
           failed=""
           for region in ${AWS_REGIONS}; do
             echo "=== ${region}"
-            AWS_DEFAULT_REGION="${region}" ./scripts/ec2-runner/reap-orphans.sh || failed="${failed} ${region}"
+            AWS_DEFAULT_REGION="${region}" ./scripts/ec2-runner/aws-ec2-cleanup.sh || failed="${failed} ${region}"
           done
           if [ -n "${failed}" ]; then
-            echo "::error::reap-orphans.sh failed in:${failed}"
+            echo "::error::aws-ec2-cleanup.sh failed in:${failed}"
             exit 1
           fi

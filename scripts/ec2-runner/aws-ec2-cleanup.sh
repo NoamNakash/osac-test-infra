@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# reap-orphans.sh -- Find and terminate ephemeral EC2 instances that are no
+# aws-ec2-cleanup.sh -- Find and terminate ephemeral EC2 instances that are no
 # longer legitimately in flight, independent of whether the workflow run
 # that created them is still capable of tearing them down itself.
 #
