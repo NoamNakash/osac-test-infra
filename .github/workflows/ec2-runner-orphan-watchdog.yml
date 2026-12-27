@@ -77,6 +77,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ steps.aws-creds.outputs.AWS_SECRET_ACCESS_KEY }}
           AWS_REGIONS: ${{ inputs.aws-regions || 'us-east-1 us-east-2 us-west-2 us-west-1' }}
           DRY_RUN: ${{ inputs.dry-run || false }}
+          RUN_REPOSITORIES: osac-project/osac-test-infra osac-project/osac
           MAX_INSTANCE_AGE_MINUTES: ${{ inputs.max-age-minutes || '720' }}
         # provision.sh falls back to other regions, so an orphan can be in any
         # of them. A failure in one region does not stop the others.
