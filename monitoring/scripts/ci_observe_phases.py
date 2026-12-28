@@ -440,6 +440,7 @@ _STEP_PHASE = {
     "prepare cluster environment": "cluster",
     "boot cluster clone": "cluster",
     "prepare cluster prerequisites": "cluster",
+    "turn off unused operator catalogs": "cluster",
     "activate ironic": "cluster",
     "setup virtual baremetalhosts": "cluster",
     "setup virtual netbox devices": "cluster",

@@ -399,6 +399,16 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/kubeconfig"
           chmod 600 "$RUNNER_TEMP/kubeconfig"
 
+      # OLM resolves no Subscription while any catalog in openshift-marketplace is
+      # broken, so a failed pull of a catalog nothing uses blocks the install.
+      # certified-operators stays: test_native_csi_driver_install.py installs from it.
+      - name: Turn off unused operator catalogs
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: |
+          oc patch operatorhub cluster --type=merge \
+            -p '{"spec":{"sources":[{"name":"community-operators","disabled":true}]}}'
+
       - name: Setup virtual BareMetalHosts
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
