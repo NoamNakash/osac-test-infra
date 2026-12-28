@@ -8,6 +8,7 @@ import io
 import json
 import sys
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -50,9 +51,9 @@ class WatchdogTest(unittest.TestCase):
         self.assertEqual(watchdog.leftovers(OLD + KEPT, ZONE, 200, {150}), OLD)
 
     def test_clusters_are_deleted_12_hours_after_they_are_first_seen(self) -> None:
-        old = [cluster("api.order-q7wbb", SEEN_NOW + 1000 - 12), cluster("\\052.apps.order-q7wbb", 2500)]
+        old = [cluster("api.order-q7wbb", SEEN_NOW + 1000 - 13), cluster("\\052.apps.order-q7wbb", 2500)]
         new = [cluster("api-int.order-abcde", 1800), cluster("api.order-abcde", 300)]
-        waiting = [cluster("api.order-vwxyz", SEEN_NOW), cluster("api.order-vwxyz", SEEN_NOW + 1000 - 11)]
+        waiting = [cluster("api.order-vwxyz", SEEN_NOW), cluster("api.order-vwxyz", SEEN_NOW + 1000 - 12)]
         other = [
             cluster("api.order-q7wbb.jsmith", 2500),
             cluster("order-q7wbb", 2500),
@@ -64,14 +65,19 @@ class WatchdogTest(unittest.TestCase):
         self.assertEqual(watchdog.cluster_leftovers(records, ZONE, HOUR), (old, new))
 
     def test_apply_marks_a_new_cluster_and_a_second_run_leaves_it(self) -> None:
-        with mock.patch.object(sys.modules[__name__], "KEPT", [cluster("api.order-q7wbb", 1800)]):
-            changes = [c for command in self.run_main("--apply") for c in json.loads(command[-1])["Changes"]]
-        upserts = [c["ResourceRecordSet"] for c in changes if c["Action"] == "UPSERT"]
-        self.assertEqual([r | {"TTL": 1800} for r in upserts], [cluster("api.order-q7wbb", 1800)])
-        self.assertEqual([c["ResourceRecordSet"] for c in changes if c["Action"] == "DELETE"], OLD)
-        with mock.patch.object(sys.modules[__name__], "KEPT", upserts):
-            changes = [c for command in self.run_main("--apply") for c in json.loads(command[-1])["Changes"]]
-        self.assertEqual([c["ResourceRecordSet"] for c in changes], OLD)
+        new, marked = cluster("api.order-q7wbb", 1800), cluster("api.order-q7wbb", SEEN_NOW)
+        clock = mock.Mock(now=lambda zone: datetime.fromtimestamp(HOUR * 3600 + 3599, UTC).astimezone(zone))
+        with (
+            mock.patch.object(watchdog, "datetime", clock),
+            mock.patch.object(sys.modules[__name__], "OLD", []),
+            mock.patch.object(sys.modules[__name__], "KEPT", [new]),
+        ):
+            batches = [json.loads(command[-1])["Changes"] for command in self.run_main("--apply")]
+            with mock.patch.object(sys.modules[__name__], "KEPT", [marked]):
+                self.assertEqual(self.run_main("--apply"), [])
+        # The delete names the listed record, so the batch fails if a publisher changed it meanwhile.
+        expected = [{"Action": "DELETE", "ResourceRecordSet": new}, {"Action": "CREATE", "ResourceRecordSet": marked}]
+        self.assertEqual(batches, [expected])
 
     def test_the_shape_hides_ids(self) -> None:
         self.assertEqual(watchdog.shape(f"api.order-q7wbb.{ZONE}.", ZONE), "api.order-#")

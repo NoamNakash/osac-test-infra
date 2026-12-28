@@ -61,19 +61,29 @@ def cluster_leftovers(records: list[dict], zone: str, hour: int) -> tuple[list[d
             continue
         if not SEEN <= record.get("TTL", 0) < SEEN + 1000:
             new.append(record)
-        elif (hour - (record["TTL"] - SEEN)) % 1000 >= CLUSTER_HOURS:
+        elif (hour - (record["TTL"] - SEEN)) % 1000 > CLUSTER_HOURS:  # both hours are rounded down
             old.append(record)
     return old, new
 
 
-def change(zone_id: str, action: str, records: list[dict]) -> None:
+def change(zone_id: str, records: list[dict], ttl: int | None = None) -> None:
+    """Delete the records, or with `ttl` give them that TTL.
+
+    Route 53 applies a batch as a whole and deletes only an exact match. If a record changed since it was listed, the
+    batch fails and the newer record stays; the next run handles it.
+    """
     for start in range(0, len(records), BATCH):
-        changes = [{"Action": action, "ResourceRecordSet": record} for record in records[start : start + BATCH]]
+        changes = []
+        for record in records[start : start + BATCH]:
+            changes.append({"Action": "DELETE", "ResourceRecordSet": record})
+            if ttl is not None:
+                changes.append({"Action": "CREATE", "ResourceRecordSet": record | {"TTL": ttl}})
         call(
             "aws", "route53", "change-resource-record-sets", "--hosted-zone-id", zone_id,
             "--change-batch", json.dumps({"Changes": changes}),
         )  # fmt: skip
-        print(f"{action}: {start + len(changes)} of {len(records)}")
+        done = min(start + BATCH, len(records))
+        print(f"{'deleted' if ttl is None else 'marked'} {done} of {len(records)}")
 
 
 def shape(name: str, zone: str) -> str:
@@ -137,8 +147,8 @@ def main() -> None:
     if not args.apply:
         print("dry run: nothing was deleted")
         return
-    change(zone_id, "DELETE", old + old_clusters)
-    change(zone_id, "UPSERT", [record | {"TTL": SEEN + hour % 1000} for record in new_clusters])
+    change(zone_id, old + old_clusters)
+    change(zone_id, new_clusters, ttl=SEEN + hour % 1000)
 
 
 if __name__ == "__main__":
