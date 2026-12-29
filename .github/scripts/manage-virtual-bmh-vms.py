@@ -3,6 +3,8 @@
 
   create    Create VMs and append them to a raw inventory file.
   delete    Remove VMs from libvirt and from the raw inventory file.
+  cleanup-vmedia
+            Remove sushy-tools staging directories no domain uses.
 
 The raw inventory (raw_inventory.py) is passed with --inventory-file.
 VMs are named <name_prefix>-<token>: a random hex byte that is also the
@@ -15,10 +17,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import secrets
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -254,6 +258,54 @@ def delete_vm(name: str) -> bool:
     return True
 
 
+def cmd_cleanup_vmedia(args: argparse.Namespace) -> None:
+    """Remove stale sushy-tools virtual-media staging directories.
+
+    sushy-tools stages every inserted ISO under its TMPDIR and never
+    removes the staging directory: each run leaks its multi-gigabyte
+    discovery/installer images until the disk fills (live-verified: 93
+    directories / 71G filled the lab server's root filesystem and
+    pushed the emulator's own sqlite cache into 'unable to open
+    database file').
+
+    A staging directory is garbage only when no libvirt domain
+    references it (a sibling run's VM may still boot from its staged
+    ISO) and it has been untouched for --min-age-minutes (a sibling
+    run may sit between the BMC insert and the domain start).
+    """
+    if not args.vmedia_dir.is_dir():
+        print(f"no virtual-media staging under '{args.vmedia_dir}'; nothing to do")
+        return
+
+    prefix = str(args.vmedia_dir.resolve()) + "/"
+    referenced: set[str] = set()
+    listing = run_virsh(["list", "--all", "--name"], check=False, capture=True)
+    for name in filter(None, listing.stdout.splitlines()):
+        dump = run_virsh(["dumpxml", name.strip()], check=False, capture=True)
+        if dump.returncode != 0:
+            continue
+        for match in re.findall(rf"[^\"'<> ]*{re.escape(prefix)}tmp[^/\"'<> ]*", dump.stdout):
+            referenced.add(Path(match).name)
+
+    removed = 0
+    freed = 0
+    for entry in args.vmedia_dir.iterdir():
+        if not entry.is_dir() or not entry.name.startswith("tmp"):
+            # The emulator's own TMPDIR artifacts (its sqlite cache) are
+            # not staging directories; the emulator restarts with every
+            # setup-sushy-tools.sh run anyway.
+            continue
+        age_minutes = (time.time() - entry.stat().st_mtime) / 60
+        if entry.name in referenced or age_minutes < args.min_age_minutes:
+            continue
+        size = sum(f.stat().st_size for f in entry.rglob("*") if f.is_file())
+        shutil.rmtree(entry)
+        removed += 1
+        freed += size
+        print(f"  removed {entry.name} ({size / (1 << 30):.1f}G, untouched {age_minutes:.0f}m)")
+    print(f"==> Removed {removed} staging directories, freed {freed / (1 << 30):.1f}G")
+
+
 def warn_if_redfish_unreachable(host: str, port: int) -> None:
     """Best-effort check that the emulator serves the created VMs.
 
@@ -373,6 +425,20 @@ def build_parser() -> argparse.ArgumentParser:
     delete.add_argument("--inventory-file", type=Path, required=True, help="raw inventory JSON to update")
     delete.add_argument("names", nargs="+", help="VM names to delete")
     delete.set_defaults(func=cmd_delete)
+
+    cleanup = subparsers.add_parser(
+        "cleanup-vmedia", help="remove sushy-tools staging directories no domain uses"
+    )
+    cleanup.add_argument(
+        "--vmedia-dir", type=Path, required=True, help="the emulator's SUSHY_VMEDIA_TMP directory"
+    )
+    cleanup.add_argument(
+        "--min-age-minutes",
+        type=float,
+        default=30.0,
+        help="only remove directories untouched for this long (default: 30)",
+    )
+    cleanup.set_defaults(func=cmd_cleanup_vmedia)
 
     return parser
 
