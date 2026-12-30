@@ -272,19 +272,24 @@ def cmd_cleanup_vmedia(args: argparse.Namespace) -> None:
     references it (a sibling run's VM may still boot from its staged
     ISO) and it has been untouched for --min-age-minutes (a sibling
     run may sit between the BMC insert and the domain start).
+
+    The same rule prunes the storage pool directory's boot-*.img
+    virtual-media copies (live-verified: 68 files / 96G next to the
+    disks).
     """
     if not args.vmedia_dir.is_dir():
         print(f"no virtual-media staging under '{args.vmedia_dir}'; nothing to do")
         return
 
-    prefix = str(args.vmedia_dir.resolve()) + "/"
     referenced: set[str] = set()
     listing = run_virsh(["list", "--all", "--name"], check=False, capture=True)
     for name in filter(None, listing.stdout.splitlines()):
         dump = run_virsh(["dumpxml", name.strip()], check=False, capture=True)
         if dump.returncode != 0:
             continue
-        for match in re.findall(rf"[^\"'<> ]*{re.escape(prefix)}tmp[^/\"'<> ]*", dump.stdout):
+        for match in re.findall(r"[^\"'<> ]*sushy-vmedia-tmp[^/\"'<> ]*", dump.stdout):
+            referenced.add(Path(match).name)
+        for match in re.findall(r"[^\"'<> ]*boot-[^/\"'<> ]*\.img", dump.stdout):
             referenced.add(Path(match).name)
 
     removed = 0
@@ -302,7 +307,34 @@ def cmd_cleanup_vmedia(args: argparse.Namespace) -> None:
         shutil.rmtree(entry)
         removed += 1
         freed += size
-        print(f"  removed {entry.name} ({size / (1 << 30):.1f}G, untouched {age_minutes:.0f}m)")
+        print(f"  removed staging {entry.name} ({size / (1 << 30):.1f}G, untouched {age_minutes:.0f}m)")
+
+    # sushy's libvirt driver also stores every inserted image in the
+    # storage pool directory (boot-*.img, ~1.4G per host operation:
+    # the metal3-assisted discovery flow builds one per host, identical
+    # except for the hostname in the embedded ignition). These are never
+    # pruned either — live-verified 68 files / 96G in the pool dir
+    # alongside the disks. A file referenced by a running domain's XML
+    # belongs to a sibling run; the age guard covers a sibling between
+    # the emulator's download and the domain attach.
+    if args.storage_dir and args.storage_dir.is_dir():
+        pool_removed = 0
+        pool_freed = 0
+        for entry in args.storage_dir.glob("boot-*.img"):
+            if not entry.is_file():
+                continue
+            age_minutes = (time.time() - entry.stat().st_mtime) / 60
+            if entry.name in referenced or age_minutes < args.min_age_minutes:
+                continue
+            size = entry.stat().st_size
+            entry.unlink()
+            pool_removed += 1
+            pool_freed += size
+            print(f"  removed pool media {entry.name} ({size / (1 << 30):.1f}G, untouched {age_minutes:.0f}m)")
+        removed += pool_removed
+        freed += pool_freed
+        print(f"==> Removed {pool_removed} pool media files, freed {pool_freed / (1 << 30):.1f}G")
+
     print(f"==> Removed {removed} staging directories, freed {freed / (1 << 30):.1f}G")
 
 
@@ -433,10 +465,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--vmedia-dir", type=Path, required=True, help="the emulator's SUSHY_VMEDIA_TMP directory"
     )
     cleanup.add_argument(
+        "--storage-dir",
+        type=Path,
+        help="the libvirt storage pool directory holding the disks; its boot-*.img "
+        "virtual-media copies are pruned the same way",
+    )
+    cleanup.add_argument(
         "--min-age-minutes",
         type=float,
         default=30.0,
-        help="only remove directories untouched for this long (default: 30)",
+        help="only remove entries untouched for this long (default: 30)",
     )
     cleanup.set_defaults(func=cmd_cleanup_vmedia)
 
