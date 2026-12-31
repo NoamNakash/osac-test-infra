@@ -6,9 +6,18 @@ permissions:
   contents: read
   pull-requests: read
 
-# Manual entry point for the optional Netris CaaS suite. For a pull request,
-# use /test caas-netris or its checkbox so the run is attached to the PR.
+# The scheduled runs on main, and the manual entry point. For a pull request, use
+# /test caas-netris or its checkbox so the run is attached to the PR.
 on:
+  schedule:
+    # Ten runs a day, evenly spaced: 2h24m apart. A run took 2h13m on 2026-12-30;
+    # a slow one can overlap the next for a while and then holds a second metal
+    # box. Each starts 1h12m after a VMaaS or BMaaS Netris run.
+    - cron: "12 1,13 * * *"
+    - cron: "36 3,15 * * *"
+    - cron: "0 6,18 * * *"
+    - cron: "24 8,20 * * *"
+    - cron: "48 10,22 * * *"
   workflow_dispatch:
     inputs:
       pr-number:
@@ -16,11 +25,11 @@ on:
         required: false
         default: ""
       pr-repository:
-        description: "Ignored when a PR number is given; otherwise empty or this repository"
+        description: "Ignored when a PR number is given; otherwise the repository to test, a fork included. Empty: this repository"
         required: false
         default: ""
       pr-ref:
-        description: "Ignored when a PR number is given; otherwise the branch to test"
+        description: "Ignored when a PR number is given; otherwise the branch to test. A fork needs it"
         required: false
         default: ""
       pr-sha:
@@ -186,8 +195,16 @@ jobs:
               exit 1
             fi
             if [[ -n "${TYPED_REPOSITORY}" && "${TYPED_REPOSITORY}" != "${REPO}" ]]; then
-              echo "::error::A repository other than ${REPO} needs a pull request number."
-              exit 1
+              [[ "${TYPED_REPOSITORY}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+                echo "::error::The requested repository is invalid."
+                exit 1
+              }
+              [[ -n "${TYPED_REF}" ]] || { echo "::error::A fork needs pr-ref, the branch to test."; exit 1; }
+              repository="${TYPED_REPOSITORY}"
+              # Without a pull request the author is the owner of the fork. The association only has to be
+              # set: it turns on "Authorize fork PR", which checks that the author is an organization member.
+              fork_author="${TYPED_REPOSITORY%%/*}"
+              fork_association="FORK_OWNER"
             fi
             if [[ -n "${TYPED_REF}" ]]; then
               ref="${TYPED_REF}"
@@ -222,6 +239,8 @@ jobs:
     uses: ./.github/workflows/e2e-caas-netris-full-install.yml
     with:
       deploy-suite: caas
+      # Periodic failures page the on-call; a run asked for by hand does not.
+      notify-on-failure: ${{ github.event_name == 'schedule' }}
       lab-spines: ${{ inputs.lab-spines || '' }}
       lab-leaves: ${{ inputs.lab-leaves || '' }}
       lab-general-softgates: ${{ inputs.lab-general-softgates || '' }}
