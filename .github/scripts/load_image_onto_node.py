@@ -48,7 +48,7 @@ DEFAULT_ATTEMPT_TIMEOUT_SECONDS = 1200
 INITIAL_BACKOFF_SECONDS = 10
 DEBUG_START_TIMEOUT_SECONDS = 900
 DIAGNOSTIC_LEAD_SECONDS = 30
-DEBUG_POD_PATTERN = re.compile(rb"(?m)^Starting pod/([a-z0-9][a-z0-9.-]*) ")
+DEBUG_POD_PATTERN = re.compile(rb"(?m)^Starting pod/([a-z0-9][a-z0-9.-]*)(?:, command was: | )")
 DEBUG_NAMESPACE_PATTERN = re.compile(
     rb"(?m)^Temporary namespace ([a-z0-9][a-z0-9-]*) is created for debugging node"
 )

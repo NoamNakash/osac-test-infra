@@ -325,7 +325,10 @@ def test_failed_attempt_reports_debug_snapshot_before_retry() -> None:
         for named_read in (True, False):
             startup = b"Starting pod/test-debug ...\n"
             if named_read:
-                startup = b"Temporary namespace openshift-debug-test is created for debugging node...\n" + startup
+                startup = (
+                    b"Temporary namespace openshift-debug-test is created for debugging node...\n"
+                    b"Starting pod/test-debug, command was: sleep infinity\n"
+                )
             StalledDebug.startup_log = startup
             pod = {
                 "metadata": {"namespace": "openshift-debug-test", "uid": "pod-uid"},
